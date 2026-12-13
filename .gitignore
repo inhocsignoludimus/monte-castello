@@ -1,0 +1,7 @@
+node_modules
+# dist kept in repo as the deployable build
+.DS_Store
+.netlify
+.vite
+*.log
+.playwright
