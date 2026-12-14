@@ -3,100 +3,55 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#9aa3a8" />
-  <title>Monte Castello — FEB 1944</title>
+  <meta name="theme-color" content="#8d97a0" />
+  <title>Monte Castello — 21 Fev 1945</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23141010' width='32' height='32'/%3E%3Cpath fill='%23e6d7b0' d='M14 4h4v10h10v4H18v10h-4V18H4v-4h10z'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
-  <div id="app">
-    <canvas id="view" tabindex="0"></canvas>
-    <div id="hud" class="hidden">
-      <div id="obj-wrap">
-        <div id="obj-kicker">OBJETIVO</div>
-        <div id="objective"></div>
-        <div id="mg-status" class="hidden"></div>
-      </div>
-      <div id="subtitle" class="hidden"></div>
-      <div id="crosshair" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-      <div id="hitmarker" aria-hidden="true"></div>
-      <div id="vignette" aria-hidden="true"></div>
-      <div id="flash" aria-hidden="true"></div>
-      <div id="health-block">
-        <div id="health-label">VIDA</div>
-        <div id="health-track"><div id="health-fill"></div></div>
-      </div>
-      <div id="ammo-block">
-        <div id="nade-count">G  4</div>
-        <div id="ammo-count">8 / 48</div>
-        <div id="ammo-name">M1 GARAND</div>
-      </div>
-    </div>
-    <div id="aim-prompt" class="hidden">Clique para mirar</div>
-    <div id="touch">
-      <div id="stick-zone"><div id="stick-base"><div id="stick-nub"></div></div></div>
-      <div id="look-zone"></div>
-      <div id="touch-buttons">
-        <button type="button" data-act="jump">Pular</button>
-        <button type="button" data-act="grenade">Granada</button>
-        <button type="button" data-act="reload">Recarregar</button>
-        <button type="button" data-act="crouch">Agachar</button>
-        <button type="button" data-act="ads">Mirar</button>
-        <button type="button" class="primary" data-act="fire">Atirar</button>
-      </div>
-    </div>
-    <section id="title">
-      <p class="brand">In Hoc Signo Ludimus</p>
-      <h1>MONTE CASTELLO</h1>
-      <p class="year">FEB 1944</p>
-      <p class="mission" id="mission-name">Assalto a Monte Castello</p>
-      <p class="tagline" id="tagline">Inverno de 1944–45, nos Apeninos. A encosta ainda é deles.</p>
-      <div class="row">
-        <button type="button" id="btn-play">Jogar</button>
-        <button type="button" id="btn-help" class="ghost">Instruções</button>
-      </div>
-      <div class="lang">
-        <button type="button" id="btn-lang-pt" data-lang="pt" aria-pressed="true">PT</button>
-        <button type="button" id="btn-lang-en" data-lang="en" aria-pressed="false">EN</button>
-      </div>
-      <p class="legal">© Rodrigo Torquato Mazzoli. Todos os direitos reservados.</p>
-    </section>
-    <section id="pause" class="hidden">
-      <div class="card">
-        <h2 id="pause-title">Pausa</h2>
-        <div class="stack">
-          <button type="button" id="btn-resume">Continuar</button>
-          <button type="button" id="btn-restart" class="ghost">Reiniciar</button>
-          <button type="button" id="btn-pause-help" class="ghost">Instruções</button>
-          <button type="button" id="btn-mute" class="ghost">Som: ligado</button>
+  <div id="frame">
+    <div id="stage">
+      <canvas id="view" width="320" height="200"></canvas>
+      <canvas id="overlay" width="320" height="200"></canvas>
+      <img id="gun" alt="" width="159" height="136" />
+      <div id="title">
+        <img src="art/TITLEPIC.png" width="320" height="200" alt="Monte Castello, 21 Fev 1945" />
+        <div class="title-bar">
+          <button type="button" id="btn-play">JOGAR</button>
+          <button type="button" id="btn-help">INSTRUÇÕES</button>
+          <button type="button" id="btn-lang" data-lang="en">EN</button>
         </div>
-        <label id="sens-label" for="sens">Sensibilidade do mouse</label>
-        <input id="sens" type="range" min="8" max="45" value="22" />
-        <p class="legal">© Rodrigo Torquato Mazzoli. Todos os direitos reservados.</p>
       </div>
-    </section>
-    <section id="end" class="hidden">
-      <div class="card">
-        <p class="brand" id="end-kicker">FEB 1944</p>
-        <h2 id="end-title">Monte Castello é nosso</h2>
+      <div id="help" class="hidden">
+        <p id="help-text"></p>
+        <button type="button" id="btn-help-back">VOLTAR</button>
+      </div>
+      <div id="end" class="hidden">
+        <h2 id="end-title"></h2>
         <p id="end-body"></p>
-        <div id="end-stats"></div>
-        <div class="stack">
-          <button type="button" id="btn-retry">Tentar de novo</button>
-          <button type="button" id="btn-menu" class="ghost">Menu</button>
-        </div>
+        <button type="button" id="btn-retry">RECOMEÇAR</button>
         <p class="legal">© Rodrigo Torquato Mazzoli. Todos os direitos reservados.</p>
       </div>
-    </section>
-    <section id="help" class="hidden">
-      <div class="card">
-        <h2 id="help-title">Como jogar</h2>
-        <p id="help-brief"></p>
-        <div id="help-rows"></div>
-        <button type="button" id="btn-help-back">Voltar</button>
-        <p class="legal">© Rodrigo Torquato Mazzoli. Todos os direitos reservados.</p>
+      <div id="pause" class="hidden">
+        <h2 id="pause-title">PAUSA</h2>
+        <button type="button" id="btn-resume">CONTINUAR</button>
+        <button type="button" id="btn-mute">SOM</button>
+        <p class="legal">© Rodrigo Torquato Mazzoli. Todos os direitos reservados. In Hoc Signo Ludimus.</p>
       </div>
-    </section>
+    </div>
+    <canvas id="hud" width="320" height="32"></canvas>
+  </div>
+  <div id="touch">
+    <div id="stick-zone"><div id="stick-base"><div id="stick-nub"></div></div></div>
+    <div id="look-zone"></div>
+    <div id="touch-buttons">
+      <button type="button" data-act="jump">PULAR</button>
+      <button type="button" data-act="grenade">GRANADA</button>
+      <button type="button" data-act="reload">RECARREGAR</button>
+      <button type="button" data-act="crouch">AGACHAR</button>
+      <button type="button" data-act="ads">MIRAR</button>
+      <button type="button" class="primary" data-act="fire">ATIRAR</button>
+    </div>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>

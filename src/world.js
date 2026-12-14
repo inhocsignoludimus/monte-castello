@@ -1,399 +1,446 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeRng } from './util.js';
-import { BUNKER, bunkerPadY, groundHeight, sample } from './terrain.js';
 
-function aabb(minx, miny, minz, maxx, maxy, maxz, blocksMove = true, blocksShots = true) {
-  return {
-    min: { x: minx, y: miny, z: minz },
-    max: { x: maxx, y: maxy, z: maxz },
-    blocksMove,
-    blocksShots,
-  };
+const FOG = new THREE.Color(0xb7c0c6);
+export const loadingManager = new THREE.LoadingManager();
+
+function smooth(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0 || 1)));
+  return t * t * (3 - 2 * t);
 }
 
-export function createWorld(scene, mats) {
-  const rng = makeRng(1945);
+function rawHeight(x, z) {
+  const slope = smooth(-8, 250, z) * 58;
+  const n = Math.sin(x * 0.09 + 0.4) * 1.1
+    + Math.sin(z * 0.055) * 0.7
+    + Math.sin(x * 0.22 + z * 0.16) * 0.35;
+  let y = slope + n;
+  const bank = smooth(11, 18, Math.abs(x));
+  y += bank * (7 + Math.sin(z * 0.2) * 0.6);
+  // Start-line trench.
+  if (z > 4 && z < 26) {
+    const d = Math.abs(x - Math.sin(z * 0.22) * 1.6);
+    const m = (1 - smooth(1.1, 2.5, d)) * (1 - smooth(20, 26, z));
+    y -= m * 1.15;
+  }
+  return y;
+}
+
+/** Shared height. The casemate is dug into the hill: a flat floor, snow bermed on the sides and rear. */
+export function heightAt(x, z) {
+  let y = rawHeight(x, z);
+  const floor = rawHeight(1.2, 226);
+  const dx = x - 1.2;
+  const inside = Math.abs(dx) < 4.5 && z > 229.5 && z < 244;
+  if (inside) y = floor;
+  const berm = Math.abs(dx) < 9.5 && z > 230 && z < 256 && !inside;
+  if (berm) {
+    const roof = floor + 2.35;
+    const along = smooth(230, 236, z) * (1 - smooth(250, 258, z));
+    const side = smooth(4.5, 7.5, Math.abs(dx));
+    const k = Math.max(along * (z > 236 ? 1 : side), z > 244 ? along : 0);
+    y = Math.max(y, floor + (roof - floor) * k);
+  }
+  const inNest = Math.abs(x - 5.5) < 2.2 && z > 169 && z < 176;
+  if (inNest) y = Math.min(y, rawHeight(5.5, 169));
+  return y;
+}
+
+function loadTex(url, repeat) {
+  const tex = new THREE.TextureLoader(loadingManager).load(url);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  if (repeat) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+  }
+  return tex;
+}
+
+function snapBasic(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      {
+        float sw = gl_Position.w;
+        vec2 grid = vec2(160.0, 100.0);
+        gl_Position.xy = floor(gl_Position.xy / sw * grid) / grid * sw;
+      }`,
+    );
+  };
+  const prev = material.customProgramCacheKey?.bind(material);
+  material.customProgramCacheKey = () => (prev ? prev() : '') + '|snap';
+}
+
+function concreteMaterial(map) {
+  const mat = new THREE.MeshLambertMaterial({ map });
+  snapBasic(mat);
+  return mat;
+}
+
+export function createWorld(scene) {
+  scene.background = FOG;
+  scene.fog = new THREE.FogExp2(FOG.getHex(), 0.02);
+  scene.add(new THREE.HemisphereLight(0xd5dee6, 0x6a6458, 0.85));
+  const sun = new THREE.DirectionalLight(0xf2f4f6, 0.7);
+  sun.position.set(-18, 32, -8);
+  scene.add(sun);
+
+  const snow = loadTex('art/SNOW1.png', true);
+  const rock = loadTex('art/ROCK1.png', true);
+  const mud = loadTex('art/MUD1.png', true);
+  const trench = loadTex('art/TRENCH1.png', true);
+  const conc = loadTex('art/CONC1.png', true);
+
+  const skyTex = loadTex('art/SKY1.png', false);
+  skyTex.wrapS = THREE.RepeatWrapping;
+  const skyGeo = new THREE.CylinderGeometry(78, 78, 46, 24, 1, true);
+  const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false });
+  const sky = new THREE.Mesh(skyGeo, skyMat);
+  sky.position.y = 8;
+  sky.renderOrder = -10;
+  scene.add(sky);
+
+  buildTerrain(scene, { snow, rock, mud, trench });
   const colliders = [];
-  const staticRoot = new THREE.Group();
-  scene.add(staticRoot);
+  const concMat = concreteMaterial(conc);
+  buildCasemate(scene, concMat, colliders);
+  buildNest(scene, concMat, colliders);
+  const props = buildProps(scene, colliders);
 
-  buildTerrain(staticRoot, mats);
-  buildBunker(staticRoot, colliders, mats);
-  buildSandbags(staticRoot, colliders, mats, rng);
-  buildRocks(staticRoot, colliders, mats, rng);
-  buildTrees(staticRoot, colliders, mats, rng);
-  buildTimber(staticRoot, colliders, mats);
-
-  const pickups = buildPickups(scene, mats);
-  bakeStatic(scene, staticRoot);
-
-  const pad = bunkerPadY();
-  const slitCenter = {
-    x: BUNKER.x,
-    y: pad + 1.42,
-    z: BUNKER.z - BUNKER.halfD + 0.15,
-  };
-  const slitVolume = aabb(
-    BUNKER.x - 1.4,
-    pad + 0.85,
-    BUNKER.z - BUNKER.halfD - 0.55,
-    BUNKER.x + 1.4,
-    pad + 2.1,
-    BUNKER.z - BUNKER.halfD + BUNKER.wall + 1.45,
-    false,
-    false,
-  );
+  const snowBits = buildSnowBits(scene);
 
   return {
+    heightAt,
     colliders,
-    pickups,
-    slitCenter,
-    slitVolume,
-    pad,
-    update(dt) {
-      for (let i = 0; i < pickups.length; i++) {
-        const p = pickups[i];
-        if (!p.active) continue;
-        p.phase += dt;
-        p.mesh.rotation.y += dt * 0.8;
-        p.mesh.position.y = p.baseY + Math.sin(p.phase * 2.2) * 0.06;
-      }
-    },
-    resetPickups() {
-      for (let i = 0; i < pickups.length; i++) {
-        pickups[i].active = true;
-        pickups[i].mesh.visible = true;
-      }
-    },
-    collect(x, z) {
-      for (let i = 0; i < pickups.length; i++) {
-        const p = pickups[i];
-        if (!p.active) continue;
-        const dx = p.x - x;
-        const dz = p.z - z;
-        if (dx * dx + dz * dz < 1.35 * 1.35) {
-          p.active = false;
-          p.mesh.visible = false;
-          return p.kind;
-        }
-      }
-      return null;
-    },
+    props,
+    sky,
+    snowBits,
+    slit: { x: 1.2, y: heightAt(1.2, 228) + 1.35, z: 229.2, r: 2.1 },
+    fog: FOG,
   };
 }
 
-function buildTerrain(root, mats) {
-  const x0 = -42;
-  const x1 = 42;
+function buildTerrain(scene, maps) {
+  const x0 = -36;
+  const x1 = 36;
   const z0 = -16;
-  const z1 = 108;
-  const segX = 84;
-  const segZ = 124;
-  const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, segX, segZ);
+  const z1 = 268;
+  const sx = 72;
+  const sz = 140;
+  const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, sx, sz);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
-  const color = new Float32Array(pos.count * 3);
-  const uv = geo.attributes.uv;
-  const cSnow = new THREE.Color(0.95, 0.97, 0.98);
-  const cRock = new THREE.Color(0.72, 0.69, 0.64);
-  const cMud = new THREE.Color(0.48, 0.38, 0.28);
-  const cTrail = new THREE.Color(0.7, 0.66, 0.58);
-  const cPad = new THREE.Color(0.62, 0.63, 0.64);
-  const tmp = new THREE.Color();
+  const trenchA = new Float32Array(pos.count);
+  const mudA = new Float32Array(pos.count);
+  const rockA = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i) + (x0 + x1) * 0.5;
-    const z = pos.getZ(i) + (z0 + z1) * 0.5;
-    const s = sample(x, z);
-    pos.setXYZ(i, x, s.y, z);
-    tmp.copy(cSnow);
-    tmp.lerp(cRock, s.rock);
-    tmp.lerp(cTrail, s.trail * 0.85);
-    tmp.lerp(cMud, Math.min(1, s.mud));
-    tmp.lerp(cPad, s.pad);
-    color[i * 3] = tmp.r;
-    color[i * 3 + 1] = tmp.g;
-    color[i * 3 + 2] = tmp.b;
-    uv.setXY(i, (x - x0) / 3.2, (z - z0) / 3.2);
+    const x = pos.getX(i) + (x0 + x1) / 2;
+    const z = pos.getZ(i) + (z0 + z1) / 2;
+    pos.setXYZ(i, x, heightAt(x, z), z);
+    const bank = smooth(10, 17, Math.abs(x));
+    rockA[i] = bank;
+    if (z > 4 && z < 26 && Math.abs(x - Math.sin(z * 0.22) * 1.6) < 2.2) trenchA[i] = 1;
+    if (Math.abs(x) < 1.4 && z > 48 && z < 70) mudA[i] = 0.35;
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  geo.setAttribute('aTrench', new THREE.BufferAttribute(trenchA, 1));
+  geo.setAttribute('aMud', new THREE.BufferAttribute(mudA, 1));
+  geo.setAttribute('aRock', new THREE.BufferAttribute(rockA, 1));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, mats.terrain);
-  root.add(mesh);
-}
 
-function buildBunker(root, colliders, mats) {
-  const cx = BUNKER.x;
-  const cz = BUNKER.z;
-  const y0 = bunkerPadY();
-  const hw = BUNKER.halfW;
-  const hd = BUNKER.halfD;
-  const w = BUNKER.wall;
-  const h = BUNKER.wallH;
-  const xL = cx - hw;
-  const xR = cx + hw;
-  const zF = cz - hd;
-  const zB = cz + hd;
-
-  const add = (x0, y0b, z0, x1, y1, z1, mat) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0b, z1 - z0), mat || mats.concrete);
-    mesh.position.set((x0 + x1) / 2, (y0b + y1) / 2, (z0 + z1) / 2);
-    root.add(mesh);
-    colliders.push(aabb(x0, y0b, z0, x1, y1, z1));
-  };
-
-  add(xL, y0, zF + w, xL + w, y0 + h, zB - w);
-  add(xR - w, y0, zF + w, xR, y0 + h, zB - w);
-  add(xL, y0, zF, xR, y0 + 1.02, zF + w);
-  add(xL, y0 + 1.88, zF, xR, y0 + h, zF + w);
-  add(xL, y0 + 1.02, zF, cx - 1.35, y0 + 1.88, zF + w);
-  add(cx + 1.35, y0 + 1.02, zF, xR, y0 + 1.88, zF + w);
-
-  const door0 = 0.55;
-  const door1 = 2.4;
-  add(xL, y0, zB - w, door0, y0 + h, zB);
-  add(door1, y0, zB - w, xR, y0 + h, zB);
-  add(door0, y0 + 2.2, zB - w, door1, y0 + h, zB);
-
-  add(xL - 0.2, y0 + h - 0.04, zF - 0.16, xR + 0.22, y0 + h + 0.32, zB + 0.18);
-
-  const snow = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.15, 0.16, hd * 2 + 0.1), mats.snow);
-  snow.position.set(cx, y0 + h + 0.4, cz);
-  root.add(snow);
-
-  const maw = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.7), mats.maw);
-  maw.position.set(cx, y0 + 1.5, zF + 1.7);
-  root.add(maw);
-
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.16, 0.22), mats.concreteDark);
-  lip.position.set(cx, y0 + 1.02, zF - 0.02);
-  root.add(lip);
-}
-
-function buildSandbags(root, colliders, mats, rng) {
-  const bagGeo = new THREE.BoxGeometry(0.56, 0.46, 0.4);
-  const walls = [
-    { x: -5.6, z: 10.7, len: 5.4, rot: 0.18, stacks: 2 },
-    { x: 2.4, z: 13.2, len: 3.4, rot: -0.45, stacks: 2 },
-    { x: -8.8, z: 15.5, len: 7.2, rot: Math.PI / 2, stacks: 2 },
-    { x: -6.2, z: 15.2, len: 6.4, rot: Math.PI / 2, stacks: 2 },
-    { x: -4.6, z: 23.6, len: 4.4, rot: 0.25, stacks: 2 },
-    { x: 2.8, z: 24.2, len: 3.6, rot: -0.15, stacks: 2 },
-    { x: -11.4, z: 34.2, len: 2.6, rot: 0.55, stacks: 2 },
-    { x: -12.4, z: 41.2, len: 2.8, rot: 0.15, stacks: 2 },
-    { x: -10.6, z: 47.6, len: 2.6, rot: -0.35, stacks: 2 },
-    { x: -8.2, z: 54.2, len: 2.4, rot: 0.4, stacks: 2 },
-    { x: 0.4, z: 36.5, len: 2.2, rot: 0.9, stacks: 2 },
-    { x: 4.2, z: 45.0, len: 1.8, rot: -0.2, stacks: 2 },
-    { x: -2.2, z: 57.5, len: 2.2, rot: 0.3, stacks: 2 },
-  ];
-  for (let w = 0; w < walls.length; w++) {
-    const wall = walls[w];
-    const n = Math.max(2, Math.round(wall.len / 0.48));
-    const dirX = Math.cos(wall.rot);
-    const dirZ = -Math.sin(wall.rot);
-    for (let i = 0; i < n; i++) {
-      const along = (i - (n - 1) / 2) * 0.48;
-      const px = wall.x + dirX * along;
-      const pz = wall.z + dirZ * along;
-      const gy = groundHeight(px, pz);
-      for (let s = 0; s < wall.stacks; s++) {
-        const bag = new THREE.Mesh(bagGeo, (i + s) % 3 === 0 ? mats.sandbagDark : mats.sandbag);
-        bag.position.set(
-          px + (s % 2) * 0.04 * dirZ,
-          gy + 0.26 + s * 0.42,
-          pz - (s % 2) * 0.04 * dirX,
-        );
-        bag.rotation.y = wall.rot + (rng() - 0.5) * 0.25;
-        bag.rotation.z = (rng() - 0.5) * 0.12;
-        root.add(bag);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      snowMap: { value: maps.snow },
+      rockMap: { value: maps.rock },
+      mudMap: { value: maps.mud },
+      trenchMap: { value: maps.trench },
+      fogColor: { value: FOG },
+      uFog: { value: 0.02 },
+      uLight: { value: new THREE.Vector3(-0.35, 0.86, -0.25).normalize() },
+    },
+    vertexShader: `
+      attribute float aTrench;
+      attribute float aMud;
+      attribute float aRock;
+      varying vec3 vWorld;
+      varying vec3 vNorm;
+      varying float vTrench;
+      varying float vMud;
+      varying float vRock;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorld = world.xyz;
+        vNorm = normalize(mat3(modelMatrix) * normal);
+        vTrench = aTrench;
+        vMud = aMud;
+        vRock = aRock;
+        gl_Position = projectionMatrix * viewMatrix * world;
+        float sw = gl_Position.w;
+        vec2 grid = vec2(160.0, 100.0);
+        gl_Position.xy = floor(gl_Position.xy / sw * grid) / grid * sw;
       }
-      colliders.push(aabb(px - 0.34, gy, pz - 0.34, px + 0.34, gy + 1.12, pz + 0.34));
-    }
-  }
-}
-
-function buildRocks(root, colliders, mats, rng) {
-  const geo = new THREE.IcosahedronGeometry(1, 0);
-  const rocks = [
-    [ -8.2, 17.5, 0.7, 0.85 ],
-    [ 8.4, 18.5, 1.15, 1.45 ],
-    [ 12.2, 27, 1.35, 1.7 ],
-    [ -13.2, 36.5, 1.15, 1.55 ],
-    [ -14.4, 43.8, 1.35, 1.85 ],
-    [ -12.6, 50.6, 1.05, 1.4 ],
-    [ 8.6, 37, 0.9, 1.15 ],
-    [ 11.4, 49, 1.2, 1.55 ],
-    [ -6.4, 58.2, 0.95, 1.25 ],
-    [ 1.4, 19.4, 0.45, 0.5 ],
-    [ 6.5, 32, 0.7, 0.8 ],
-    [ -2.8, 33.5, 0.55, 0.6 ],
-    [ -9.5, 28, 0.6, 0.7 ],
-    [ 14, 41, 1.1, 1.3 ],
-  ];
-  for (let i = 0; i < rocks.length; i++) {
-    const [x, z, radius, height] = rocks[i];
-    const gnd = groundHeight(x, z);
-    const mesh = new THREE.Mesh(geo, mats.rock);
-    mesh.scale.set(radius, height * 0.5, radius * (0.75 + rng() * 0.35));
-    mesh.position.set(x, gnd + height * 0.32, z);
-    mesh.rotation.y = rng() * Math.PI;
-    mesh.rotation.z = (rng() - 0.5) * 0.3;
-    root.add(mesh);
-    const cap = new THREE.Mesh(geo, mats.snow);
-    cap.scale.set(radius * 0.72, height * 0.12, radius * 0.6);
-    cap.position.set(x, gnd + height * 0.72, z);
-    root.add(cap);
-    colliders.push(aabb(
-      x - radius * 0.75, gnd, z - radius * 0.75,
-      x + radius * 0.75, gnd + height * 0.9, z + radius * 0.75,
-    ));
-  }
-}
-
-function buildTrees(root, colliders, mats, rng) {
-  const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 1.35, 5);
-  const coneA = new THREE.ConeGeometry(1.05, 2.05, 6);
-  const coneB = new THREE.ConeGeometry(0.78, 1.65, 6);
-  const coneC = new THREE.ConeGeometry(0.4, 1.1, 5);
-
-  function addTree(x, z, scale, solid) {
-    const gnd = groundHeight(x, z);
-    const tree = new THREE.Group();
-    tree.position.set(x, gnd, z);
-    tree.scale.setScalar(scale);
-    tree.rotation.y = rng() * Math.PI;
-    const trunk = new THREE.Mesh(trunkGeo, mats.woodDark);
-    trunk.position.y = 0.68;
-    const a = new THREE.Mesh(coneA, mats.pine);
-    a.position.y = 1.95;
-    const b = new THREE.Mesh(coneB, mats.pineDark);
-    b.position.y = 3.1;
-    const c = new THREE.Mesh(coneC, mats.pineSnow);
-    c.position.y = 4.05;
-    tree.add(trunk, a, b, c);
-    root.add(tree);
-    if (solid) {
-      colliders.push(aabb(x - 0.38, gnd, z - 0.38, x + 0.38, gnd + 1.5 * scale, z + 0.38));
-    }
-  }
-
-  const frame = [
-    [-9.2, 2.4, 2.35],
-    [-12.4, 10.5, 2.05],
-    [-14.6, 21, 1.9],
-    [-16.2, 33, 1.75],
-    [10.6, 7.2, 2.15],
-    [13.8, 17.5, 2.25],
-    [12.2, 29, 1.85],
-    [15.4, 42, 1.7],
-    [-18.5, 46, 1.6],
-    [16.5, 56, 1.65],
-    [-17, 8, 1.8],
-    [18, 26, 1.7],
-  ];
-  for (let i = 0; i < frame.length; i++) addTree(frame[i][0], frame[i][1], frame[i][2], true);
-
-  let guard = 0;
-  let placed = 0;
-  while (placed < 34 && guard < 400) {
-    guard++;
-    const x = -28 + rng() * 56;
-    const z = -6 + rng() * 100;
-    if (z < 72 && Math.abs(x) < 8.2 && z > 2) continue;
-    if (Math.abs(x + 7.6) < 2.4 && z > 7 && z < 24) continue;
-    const dx = x - BUNKER.x;
-    const dz = z - BUNKER.z;
-    if (dx * dx + dz * dz < 90) continue;
-    const edge = Math.abs(x) > 10 || z > 74 || z < 2;
-    if (!edge && rng() > 0.35) continue;
-    addTree(x, z, 0.85 + rng() * 1.15, Math.abs(x) < 18 && z < 70 && z > 0);
-    placed++;
-  }
-}
-
-function buildTimber(root, colliders, mats) {
-  const logs = [
-    { x: -3.2, z: 31.5, len: 2.4, rot: 0.4 },
-    { x: 5.5, z: 40, len: 2.1, rot: 1.2 },
-    { x: -9.2, z: 38.5, len: 2.2, rot: 0.2 },
-  ];
-  for (let i = 0; i < logs.length; i++) {
-    const log = logs[i];
-    const gnd = groundHeight(log.x, log.z);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(log.len, 0.32, 0.38), mats.wood);
-    mesh.position.set(log.x, gnd + 0.22, log.z);
-    mesh.rotation.y = log.rot;
-    root.add(mesh);
-    const c = Math.abs(Math.cos(log.rot));
-    const s = Math.abs(Math.sin(log.rot));
-    const hx = c * log.len * 0.5 + s * 0.2;
-    const hz = s * log.len * 0.5 + c * 0.2;
-    colliders.push(aabb(log.x - hx, gnd, log.z - hz, log.x + hx, gnd + 0.46, log.z + hz));
-  }
-}
-
-function buildPickups(scene, mats) {
-  const specs = [
-    { x: -1.4, z: 2.8, kind: 'health' },
-    { x: -12.0, z: 46.2, kind: 'health' },
-    { x: -6.6, z: 31.2, kind: 'ammo' },
-  ];
-  return specs.map((spec) => {
-    const gnd = groundHeight(spec.x, spec.z);
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.28, 0.34),
-      spec.kind === 'health' ? mats.med : mats.ammo,
-    );
-    mesh.position.set(spec.x, gnd + 0.28, spec.z);
-    scene.add(mesh);
-    return {
-      ...spec,
-      mesh,
-      baseY: gnd + 0.28,
-      phase: spec.x,
-      active: true,
-    };
+    `,
+    fragmentShader: `
+      uniform sampler2D snowMap;
+      uniform sampler2D rockMap;
+      uniform sampler2D mudMap;
+      uniform sampler2D trenchMap;
+      uniform vec3 fogColor;
+      uniform float uFog;
+      uniform vec3 uLight;
+      varying vec3 vWorld;
+      varying vec3 vNorm;
+      varying float vTrench;
+      varying float vMud;
+      varying float vRock;
+      void main() {
+        vec2 uv = vWorld.xz * 0.14;
+        vec3 snow = texture2D(snowMap, uv).rgb;
+        vec3 rock = texture2D(rockMap, uv).rgb;
+        vec3 mud = texture2D(mudMap, uv * 0.85).rgb;
+        vec3 trench = texture2D(trenchMap, uv).rgb;
+        float slope = 1.0 - clamp(vNorm.y, 0.0, 1.0);
+        float rw = clamp(max(vRock, smoothstep(0.22, 0.55, slope)), 0.0, 1.0);
+        vec3 col = mix(snow, rock, rw);
+        col = mix(col, mud, clamp(vMud, 0.0, 1.0) * (1.0 - vTrench));
+        col = mix(col, trench, clamp(vTrench, 0.0, 1.0));
+        float ndl = clamp(dot(normalize(vNorm), uLight), 0.0, 1.0);
+        col *= 0.52 + 0.55 * ndl;
+        float dist = distance(cameraPosition, vWorld);
+        float fog = 1.0 - exp(-dist * uFog);
+        col = mix(col, fogColor, clamp(fog, 0.0, 0.9));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
   });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
 }
 
-function ensureIndex(geo) {
-  if (geo.index) return;
-  const count = geo.attributes.position.count;
-  const index = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
-  for (let i = 0; i < count; i++) index[i] = i;
-  geo.setIndex(new THREE.BufferAttribute(index, 1));
-}
-
-function bakeStatic(scene, root) {
-  root.updateMatrixWorld(true);
-  const buckets = new Map();
-  const baked = new THREE.Group();
-  try {
-    root.traverse((obj) => {
-      if (!obj.isMesh) return;
-      const geo = obj.geometry.clone();
-      ensureIndex(geo);
-      geo.applyMatrix4(obj.matrixWorld);
-      let list = buckets.get(obj.material);
-      if (!list) {
-        list = [];
-        buckets.set(obj.material, list);
-      }
-      list.push(geo);
-    });
-    for (const [mat, geos] of buckets) {
-      const merged = mergeGeometries(geos, false);
-      geos.forEach((g) => g.dispose());
-      if (!merged) continue;
-      const mesh = new THREE.Mesh(merged, mat);
-      mesh.matrixAutoUpdate = false;
-      mesh.updateMatrix();
-      baked.add(mesh);
+function buildCasemate(scene, mat, colliders) {
+  const x = 1.2;
+  const zf = 229.6;
+  const zb = 243.2;
+  const y0 = rawHeight(x, 226);
+  const h = 2.35;
+  const w = 0.55;
+  const xL = x - 4.4;
+  const xR = x + 4.4;
+  const add = (x0, y0b, z0, x1, y1, z1, solid = true) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0b, z1 - z0), mat);
+    mesh.position.set((x0 + x1) / 2, (y0b + y1) / 2, (z0 + z1) / 2);
+    scene.add(mesh);
+    if (solid) {
+      colliders.push({
+        min: { x: x0, y: y0b, z: z0 },
+        max: { x: x1, y: y1, z: z1 },
+        blocksMove: true,
+        blocksShots: true,
+      });
     }
-    scene.add(baked);
-    scene.remove(root);
-  } catch {
-    scene.add(root);
+  };
+  // Sides sit between front and rear so the hill can bury the back.
+  add(xL, y0, zf + w, xL + w, y0 + h, zb - w);
+  add(xR - w, y0, zf + w, xR, y0 + h, zb - w);
+  // Front with a firing slit.
+  add(xL, y0, zf, xR, y0 + 1.05, zf + w);
+  add(xL, y0 + 1.72, zf, xR, y0 + h, zf + w);
+  add(xL, y0 + 1.05, zf, x - 1.35, y0 + 1.72, zf + w);
+  add(x + 1.35, y0 + 1.05, zf, xR, y0 + 1.72, zf + w);
+  // Rear door on the uphill-left, so the flank leads to it.
+  const door0 = x - 3.3;
+  const door1 = x - 1.4;
+  add(xL, y0, zb - w, door0, y0 + h, zb);
+  add(door1, y0, zb - w, xR, y0 + h, zb);
+  add(door0, y0 + 2.05, zb - w, door1, y0 + h, zb);
+  add(xL - 0.15, y0 + h - 0.05, zf - 0.1, xR + 0.15, y0 + h + 0.28, zb + 0.15);
+  const snow = new THREE.Mesh(
+    new THREE.BoxGeometry(8.5, 0.16, 13.4),
+    new THREE.MeshLambertMaterial({ color: 0xd5dde4 }),
+  );
+  snow.position.set(x, y0 + h + 0.34, (zf + zb) / 2);
+  scene.add(snow);
+  const maw = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.2, 1.5),
+    new THREE.MeshBasicMaterial({ color: 0x121416 }),
+  );
+  maw.position.set(x, y0 + 1.4, zf + 1.5);
+  scene.add(maw);
+}
+
+function buildNest(scene, mat, colliders) {
+  const x = 5.6;
+  const z = 172;
+  const y0 = heightAt(x, z);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.35, 2.4), mat);
+  mesh.position.set(x, y0 + 0.55, z);
+  scene.add(mesh);
+  colliders.push({
+    min: { x: x - 1.8, y: y0, z: z - 1.2 },
+    max: { x: x + 1.8, y: y0 + 1.35, z: z + 1.2 },
+    blocksMove: true,
+    blocksShots: true,
+  });
+  const slit = new THREE.Mesh(
+    new THREE.BoxGeometry(1.4, 0.28, 0.2),
+    new THREE.MeshBasicMaterial({ color: 0x14181a }),
+  );
+  slit.position.set(x, y0 + 0.95, z - 1.15);
+  scene.add(slit);
+}
+
+function billboardMaterial(url) {
+  const map = loadTex(url, false);
+  const mat = new THREE.MeshBasicMaterial({
+    map,
+    transparent: true,
+    alphaTest: 0.35,
+    depthWrite: true,
+    fog: true,
+  });
+  snapBasic(mat);
+  return mat;
+}
+
+function addBoard(scene, url, x, z, w, h, yaw) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), billboardMaterial(url));
+  const y = heightAt(x, z);
+  mesh.position.set(x, y + h * 0.5, z);
+  mesh.userData.billboard = true;
+  mesh.userData.baseYaw = yaw || null;
+  scene.add(mesh);
+  return mesh;
+}
+
+function buildProps(scene, colliders) {
+  const pines = [];
+  const frames = {
+    pine: billboardMaterial('art/PINEA0.png'),
+    bag: billboardMaterial('art/SBAGA0.png'),
+    wire: billboardMaterial('art/WIREA0.png'),
+  };
+  const pineSpots = [
+    [-8, 6, 7.2], [-12, 16, 8], [10, 12, 7.5], [13, 28, 8.4],
+    [-14, 36, 7], [12, 48, 6.8], [-11, 70, 8], [14, 84, 7.2],
+    [-13, 100, 8.5], [11, 112, 7], [-15, 140, 8], [15, 156, 7.4],
+    [-12, 190, 6.5], [13, 206, 7], [-10, 222, 6.2], [9, 250, 5.5],
+    [-16, 54, 9], [16, 130, 9], [-18, 180, 8], [17, 40, 8],
+  ];
+  for (let i = 0; i < pineSpots.length; i++) {
+    const [x, z, h] = pineSpots[i];
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.46, h), frames.pine);
+    mesh.position.set(x, heightAt(x, z) + h * 0.5, z);
+    mesh.userData.billboard = true;
+    scene.add(mesh);
+    pines.push(mesh);
+    if (Math.abs(x) < 16) {
+      colliders.push({
+        min: { x: x - 0.35, y: heightAt(x, z), z: z - 0.35 },
+        max: { x: x + 0.35, y: heightAt(x, z) + 2, z: z + 0.35 },
+        blocksMove: true,
+        blocksShots: false,
+      });
+    }
   }
+
+  const bags = [
+    [-3.2, 18], [0.4, 18.4], [3.6, 17.6],
+    [-5, 56], [-1, 60], [4.2, 66],
+    [-8, 112], [-4, 124], [2, 118],
+    [-10, 148], [-6, 160], [0.5, 166],
+    [-3, 200], [3.5, 208], [-2, 222],
+  ];
+  for (let i = 0; i < bags.length; i++) {
+    const [x, z] = bags[i];
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.12), frames.bag);
+    const y = heightAt(x, z);
+    mesh.position.set(x, y + 0.56, z);
+    mesh.userData.billboard = true;
+    scene.add(mesh);
+    colliders.push({
+      min: { x: x - 0.75, y, z: z - 0.45 },
+      max: { x: x + 0.75, y: y + 1.05, z: z + 0.45 },
+      blocksMove: true,
+      blocksShots: true,
+    });
+  }
+
+  const wires = [[2.2, 40], [3.4, 42], [-6, 90], [-4.6, 92], [6, 96], [7.2, 188]];
+  for (let i = 0; i < wires.length; i++) {
+    const [x, z] = wires[i];
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.15), frames.wire);
+    mesh.position.set(x, heightAt(x, z) + 0.55, z);
+    mesh.userData.billboard = true;
+    scene.add(mesh);
+  }
+
+  const pickups = [
+    { kind: 'health', url: 'art/MEDKA0.png', x: -1.2, z: 8, w: 0.45, h: 0.48 },
+    { kind: 'health', url: 'art/MEDKA0.png', x: -8, z: 156, w: 0.45, h: 0.48 },
+    { kind: 'ammo', url: 'art/CRATA0.png', x: 2.4, z: 74, w: 0.7, h: 0.48 },
+    { kind: 'ammo', url: 'art/CLIPA0.png', x: -2, z: 132, w: 0.4, h: 0.32 },
+    { kind: 'grenade', url: 'art/GNADA0.png', x: 1, z: 186, w: 0.32, h: 0.36 },
+  ];
+  for (let i = 0; i < pickups.length; i++) {
+    const p = pickups[i];
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.h), billboardMaterial(p.url));
+    mesh.position.set(p.x, heightAt(p.x, p.z) + p.h * 0.5 + 0.05, p.z);
+    mesh.userData.billboard = true;
+    scene.add(mesh);
+    p.mesh = mesh;
+    p.alive = true;
+  }
+
+  // A few rock sprites are boxes so the banks read as stone, not only tint.
+  const rockMat = new THREE.MeshLambertMaterial({ map: loadTex('art/ROCK1.png', true) });
+  snapBasic(rockMat);
+  const rocks = [[-9, 34, 1.4], [8, 52, 1.1], [-7, 108, 1.6], [9, 144, 1.3], [-5, 198, 1.2]];
+  for (let i = 0; i < rocks.length; i++) {
+    const [x, z, s] = rocks[i];
+    const y = heightAt(x, z);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.7, s * 0.8), rockMat);
+    mesh.position.set(x, y + s * 0.25, z);
+    mesh.rotation.y = i;
+    scene.add(mesh);
+    colliders.push({
+      min: { x: x - s * 0.4, y, z: z - s * 0.4 },
+      max: { x: x + s * 0.4, y: y + s * 0.7, z: z + s * 0.4 },
+      blocksMove: true,
+      blocksShots: true,
+    });
+  }
+
+  return { pickups, pines };
+}
+
+function buildSnowBits(scene) {
+  const count = 90;
+  const geo = new THREE.BufferGeometry();
+  const arr = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    arr[i * 3] = (Math.random() - 0.5) * 24;
+    arr[i * 3 + 1] = Math.random() * 8;
+    arr[i * 3 + 2] = (Math.random() - 0.5) * 24;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.08,
+    sizeAttenuation: true,
+    depthWrite: false,
+  }));
+  scene.add(pts);
+  return pts;
+}
+
+export function faceBoards(root, camera) {
+  root.traverse((obj) => {
+    if (!obj.userData || !obj.userData.billboard) return;
+    const dx = camera.position.x - obj.position.x;
+    const dz = camera.position.z - obj.position.z;
+    obj.rotation.y = Math.atan2(dx, dz);
+  });
 }

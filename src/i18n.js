@@ -1,138 +1,57 @@
-export const STR = {
-  brand: { pt: 'In Hoc Signo Ludimus', en: 'In Hoc Signo Ludimus' },
-  title: { pt: 'MONTE CASTELLO', en: 'MONTE CASTELLO' },
-  year: { pt: 'FEB 1944', en: 'FEB 1944' },
-  mission: { pt: 'Assalto a Monte Castello', en: 'Assault on Monte Castello' },
-  tagline: {
-    pt: 'Inverno de 1944–45, nos Apeninos. A encosta ainda é deles.',
-    en: 'Winter 1944–45, in the Apennines. The slope is still theirs.',
-  },
-  play: { pt: 'Jogar', en: 'Play' },
-  briefing: { pt: 'Instruções', en: 'Briefing' },
-  back: { pt: 'Voltar', en: 'Back' },
-  resume: { pt: 'Continuar', en: 'Resume' },
-  restart: { pt: 'Reiniciar', en: 'Restart' },
-  menu: { pt: 'Menu', en: 'Menu' },
-  retry: { pt: 'Tentar de novo', en: 'Try again' },
-  paused: { pt: 'Pausa', en: 'Paused' },
-  helpTitle: { pt: 'Como jogar', en: 'How to play' },
-  aim: { pt: 'Clique para mirar', en: 'Click to aim' },
-  health: { pt: 'VIDA', en: 'HEALTH' },
-  objKicker: { pt: 'OBJETIVO', en: 'OBJECTIVE' },
-  obj1: {
-    pt: 'Avançar pelas trincheiras iniciais e neutralizar o posto avançado na encosta.',
-    en: 'Push through the forward trenches and clear the outpost on the slope.',
-  },
-  obj2: {
-    pt: 'Flanquear a meia-encosta sob fogo de metralhadora, usando sacos de areia e rochas como cobertura.',
-    en: 'Flank the mid-slope under machine-gun fire, using sandbags and rocks for cover.',
-  },
-  obj3: {
-    pt: 'Tomar a casamata de concreto no topo. Granada na fresta, ou pela entrada traseira à esquerda.',
-    en: 'Take the concrete casemate on the crest. Grenade the slit, or the rear door on the left.',
-  },
-  mgFiring: { pt: 'MG42 — DISPARANDO', en: 'MG42 — FIRING' },
-  mgWindow: { pt: 'MG42 — JANELA: RECARREGANDO', en: 'MG42 — WINDOW: RELOADING' },
-  wGarand: { pt: 'M1 GARAND', en: 'M1 GARAND' },
-  wThompson: { pt: 'THOMPSON M1A1', en: 'THOMPSON M1A1' },
-  wGrenade: { pt: 'GRANADA MK2', en: 'MK2 GRENADE' },
-  advance: { pt: 'Cabo Alves: Avança, pracinha!', en: 'Corporal Alves: Move up, pracinha!' },
-  obj1done: { pt: 'Soldado Ribeiro: Posto avançado neutralizado!', en: 'Private Ribeiro: Forward outpost clear!' },
-  flankLeft: { pt: 'Cabo Alves: Flanqueia pela esquerda!', en: 'Corporal Alves: Flank left!' },
-  cover: { pt: 'Cabo Alves: Cobertura! Metralhadora!', en: 'Corporal Alves: Cover! Machine gun!' },
-  suppress: { pt: 'Soldado Ribeiro: Fogo de supressão na casamata!', en: 'Private Ribeiro: Suppressing fire on the casemate!' },
-  grenadeCall: { pt: 'Soldado Nunes: Granada na fresta!', en: 'Private Nunes: Grenade in the slit!' },
-  bunkerClear: { pt: 'Cabo Alves: Casamata limpa!', en: 'Corporal Alves: Casemate clear!' },
-  cobra: { pt: 'Soldado Nunes: A cobra vai fumar!', en: 'Private Nunes: The snake is going to smoke!' },
-  pickupHealth: { pt: 'Estojo de curativos.', en: 'Aid kit.' },
-  pickupAmmo: { pt: 'Munição recuperada.', en: 'Ammunition recovered.' },
-  victoryTitle: { pt: 'Monte Castello é nosso', en: 'Monte Castello is ours' },
-  victoryBody: {
-    pt: 'A casamata silenciou. A encosta fica com a FEB.',
-    en: 'The casemate is silent. The slope belongs to the FEB.',
-  },
-  defeatTitle: { pt: 'A encosta cobrou seu preço', en: 'The slope claimed its due' },
-  defeatBody: {
-    pt: 'O assalto quebrou antes do topo. A missão recomeça na trincheira.',
-    en: 'The assault broke before the crest. The mission restarts in the trench.',
-  },
-  statTime: { pt: 'Tempo', en: 'Time' },
-  statAcc: { pt: 'Precisão', en: 'Accuracy' },
-  statKills: { pt: 'Inimigos neutralizados', en: 'Enemies neutralized' },
-  statNades: { pt: 'Granadas', en: 'Grenades' },
-  statSquad: { pt: 'Pracinhas de pé', en: 'Pracinhas standing' },
-  soundOn: { pt: 'Som: ligado', en: 'Sound: on' },
-  soundOff: { pt: 'Som: mudo', en: 'Sound: muted' },
-  sens: { pt: 'Sensibilidade do mouse', en: 'Mouse sensitivity' },
+const STR = {
+  play: { pt: 'JOGAR', en: 'PLAY' },
+  help: { pt: 'INSTRUÇÕES', en: 'BRIEFING' },
+  back: { pt: 'VOLTAR', en: 'BACK' },
+  resume: { pt: 'CONTINUAR', en: 'RESUME' },
+  retry: { pt: 'RECOMEÇAR', en: 'RETRY' },
+  mute: { pt: 'SOM', en: 'SOUND' },
+  titleSub: { pt: '21 FEV 1945', en: '21 FEB 1945' },
   brief: {
-    pt: 'Três pracinhas sobem com você: o cabo Alves, Ribeiro e Nunes. A metralhadora na casamata varre o centro da encosta — a janela de recarga é o momento de correr. Agache atrás dos sacos. A fresta aceita uma granada; a porta dos fundos fica à esquerda do concreto.',
-    en: 'Three pracinhas climb with you: Corporal Alves, Ribeiro, and Nunes. The casemate machine gun sweeps the middle of the slope — the reload window is when you run. Crouch behind the bags. The slit will take a grenade; the back door is on the left of the concrete.',
+    pt: '21 de fevereiro de 1945, 05h30. Depois de três meses de tentativas e de um inverno terrível, o 1º Regimento de Infantaria — Regimento Sampaio — sobe para tomar Monte Castello. À esquerda, a 10ª Divisão de Montanha americana segura Belvedere e Mazzancana. No alto, a 232ª Divisão de Infantaria espera em casamatas e trincheiras. Você segue com o I Batalhão, pelo flanco: Fornace, as cotas 875 e 930, Fornello, e a crista — cota 977.',
+    en: '21 February 1945, 05:30. After three months of failed attempts and a terrible winter, the 1st Infantry Regiment — Sampaio — climbs to take Monte Castello. On the left, the U.S. 10th Mountain Division holds Belvedere and Mazzancana. Above, the German 232nd Infantry Division waits in casemates and trenches. You go with the 1st Battalion, up the flank: Fornace, elevations 875 and 930, Fornello, and the crest — elevation 977.',
   },
-  touchFire: { pt: 'Atirar', en: 'Fire' },
-  touchAds: { pt: 'Mirar', en: 'Aim' },
-  touchCrouch: { pt: 'Agachar', en: 'Crouch' },
-  touchReload: { pt: 'Recarregar', en: 'Reload' },
-  touchGrenade: { pt: 'Granada', en: 'Grenade' },
-  touchJump: { pt: 'Pular', en: 'Jump' },
-};
-
-export const HELP_ROWS = {
-  pt: [
-    ['WASD', 'Mover'],
-    ['Shift', 'Correr'],
-    ['Espaço', 'Saltar'],
-    ['C ou Ctrl', 'Agachar atrás da cobertura'],
-    ['Mouse', 'Olhar (trava o cursor)'],
-    ['Setas', 'Olhar, se o cursor não travar'],
-    ['Clique esquerdo', 'Atirar'],
-    ['Clique direito', 'Mira de ferro'],
-    ['R', 'Recarregar'],
-    ['1  2  3', 'Garand, Thompson, granada'],
-    ['G', 'Lançar granada'],
-    ['Roda', 'Trocar de arma'],
-    ['Esc', 'Pausa'],
-    ['Toque', 'Joystick à esquerda, arrastar à direita, botões de ação'],
-  ],
-  en: [
-    ['WASD', 'Move'],
-    ['Shift', 'Sprint'],
-    ['Space', 'Jump'],
-    ['C or Ctrl', 'Crouch behind cover'],
-    ['Mouse', 'Look (pointer lock)'],
-    ['Arrows', 'Look, if the pointer is not locked'],
-    ['Left click', 'Shoot'],
-    ['Right click', 'Iron sights'],
-    ['R', 'Reload'],
-    ['1  2  3', 'Garand, Thompson, grenade'],
-    ['G', 'Throw grenade'],
-    ['Wheel', 'Switch weapon'],
-    ['Esc', 'Pause'],
-    ['Touch', 'Left joystick, drag to aim, action buttons'],
-  ],
+  objHead: { pt: 'MONTE CASTELLO — 21 FEV 1945', en: 'MONTE CASTELLO — 21 FEB 1945' },
+  o1: { pt: 'FORNACE', en: 'FORNACE' },
+  o2: { pt: 'COTAS 875-930', en: 'ELEV. 875-930' },
+  o3: { pt: 'FORNELLO', en: 'FORNELLO' },
+  o4: { pt: 'CUME 977', en: 'SUMMIT 977' },
+  vida: { pt: 'VIDA', en: 'VIDA' },
+  municao: { pt: 'MUNIÇÃO', en: 'MUNIÇÃO' },
+  hora: { pt: 'HORA', en: 'HORA' },
+  granadas: { pt: 'GRANADAS', en: 'GRANADAS' },
+  start: { pt: 'Linha de partida, Mazzancana. Fornace à frente.', en: 'Start line, Mazzancana. Fornace is ahead.' },
+  fornace: { pt: 'Fornace neutralizada. Nove horas.', en: 'Fornace is clear. Nine o’clock.' },
+  cotas: { pt: 'Cotas 875 e 930 tomadas. O centro ainda luta em Fornello.', en: 'Elevations 875 and 930 are taken. The center is still fighting at Fornello.' },
+  fornello: { pt: 'Fornello livre. A artilharia divisionária bate na crista.', en: 'Fornello is clear. Divisional artillery is hitting the crest.' },
+  crest: { pt: 'Casamata da cota 977. Granada na seteira, ou a entrada de trás.', en: 'Casemate on elevation 977. Grenade the slit, or the rear entrance.' },
+  mgFire: { pt: 'METRALHADORA — DISPARANDO', en: 'MACHINE GUN — FIRING' },
+  mgWin: { pt: 'METRALHADORA — RECARREGANDO', en: 'MACHINE GUN — RELOADING' },
+  cover: { pt: 'Cobertura. A metralhadora varre o centro.', en: 'Cover. The machine gun sweeps the center.' },
+  victoryT: { pt: 'COTA 977 OCUPADA', en: 'ELEVATION 977 HELD' },
+  victoryB: { pt: 'Fim da tarde, 17h30. A crista de Monte Castello ficou com o 1º RI.', en: 'Late afternoon, 17:30. The crest of Monte Castello is held by the 1st Infantry Regiment.' },
+  defeatT: { pt: 'A SUBIDA PAROU', en: 'THE CLIMB STOPPED' },
+  defeatB: { pt: 'O pelotão não chegou à crista. A missão recomeça na linha de partida.', en: 'The platoon did not reach the crest. The mission restarts on the start line.' },
+  aim: { pt: 'CLIQUE PARA MIRAR', en: 'CLICK TO AIM' },
+  paused: { pt: 'PAUSA', en: 'PAUSED' },
+  controls: {
+    pt: 'WASD mover · Shift correr · Ctrl agachar · mouse olhar · esquerdo atirar · direito mirar · R recarregar · 1 Garand · 2 Thompson · G granada · Esc pausa. No telefone: manche à esquerda, arrastar para mirar, botões à direita.',
+    en: 'WASD move · Shift sprint · Ctrl crouch · mouse look · left fire · right aim · R reload · 1 Garand · 2 Thompson · G grenade · Esc pause. On a phone: stick on the left, drag to aim, buttons on the right.',
+  },
 };
 
 let lang = 'pt';
-
-export function getLang() {
-  return lang;
-}
-
+export function getLang() { return lang; }
 export function setLang(next) {
   lang = next === 'en' ? 'en' : 'pt';
-  try { localStorage.setItem('monte-lang', lang); } catch { /* private mode */ }
-  return lang;
+  try { localStorage.setItem('monte-lang', lang); } catch { /* ignore */ }
 }
-
 export function loadLang() {
   try {
-    const saved = localStorage.getItem('monte-lang');
-    if (saved === 'en' || saved === 'pt') lang = saved;
+    const s = localStorage.getItem('monte-lang');
+    if (s === 'en' || s === 'pt') lang = s;
   } catch { /* ignore */ }
-  return lang;
 }
-
 export function t(key) {
   const row = STR[key];
-  if (!row) return key;
-  return row[lang] || row.pt;
+  return row ? (row[lang] || row.pt) : key;
 }
